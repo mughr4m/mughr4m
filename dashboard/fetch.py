@@ -284,16 +284,17 @@ def collect(token, out_dir, files_cache):
     _dump(os.path.join(out_dir, 'tests.json'), tests)
     _dump(os.path.join(out_dir, 'shipped.json'), shipped)
 
-    # Websites: a repository with a homepage address, or else a GitHub Pages site, and whether that site answers now
+    # Websites: a repository with a homepage address or a GitHub Pages site, and whether either answers now
     sites = {}
     for r in repos:
         if r['name'] not in mine:
             continue
-        url = (r.get('homepage') or '').strip()
-        if not url and r.get('has_pages'):
-            url = _pages_url(gh, r)
-        if url:
-            sites[r['name']] = live(url)
+        urls = [(r.get('homepage') or '').strip()]
+        if r.get('has_pages'):  # also when a homepage is set: that field goes stale, e.g. after a rename or a new domain
+            urls.append(_pages_url(gh, r))
+        urls = [u for u in urls if u]
+        if urls:
+            sites[r['name']] = any(live(u) for u in urls)  # the Pages address is only tried when the homepage fails
     _dump(os.path.join(out_dir, 'sites.json'), sites)
     print('{} websites, {} live'.format(len(sites), sum(sites.values())), flush=True)
     print('{} commits, {} API calls'.format(len(commits), gh.calls), flush=True)
