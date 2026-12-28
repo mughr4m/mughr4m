@@ -5,6 +5,7 @@ Commits come from GraphQL (the author date keeps its original timezone offset); 
 from REST and is cached by commit id in `files_cache`, so after the first run only new commits cost a request.
 Standard library only.
 """
+import base64
 import json
 import os
 import re
@@ -127,6 +128,23 @@ def live(url, attempts=2):
         if attempt + 1 < attempts:
             time.sleep(3)
     return False
+
+
+def _pages_url(gh, r):
+    """Address of a repository's GitHub Pages site: as GitHub reports it, or, for a token that may not read that,
+    the custom domain in its CNAME file, or else the default github.io address."""
+    full = r['full_name']
+    try:
+        return gh.rest('/repos/{}/pages'.format(full))['html_url']
+    except (RuntimeError, TypeError, KeyError):
+        pass
+    try:
+        cname = gh.rest('/repos/{}/contents/CNAME'.format(full))
+        domain = base64.b64decode(cname['content']).decode().split()[0]
+        return 'https://' + domain
+    except (RuntimeError, TypeError, KeyError, IndexError, ValueError):
+        owner, name = full.split('/', 1)
+        return 'https://{}.github.io/{}'.format(owner.lower(), '' if name.lower() == owner.lower() + '.github.io' else name + '/')
 
 
 def _dump(path, obj):
@@ -262,7 +280,7 @@ def collect(token, out_dir, files_cache):
             continue
         url = (r.get('homepage') or '').strip()
         if not url and r.get('has_pages'):
-            url = (_optional(lambda: gh.rest('/repos/{}/pages'.format(r['full_name'])), 'Pages') or {}).get('html_url')
+            url = _pages_url(gh, r)
         if url:
             sites[r['name']] = live(url)
     _dump(os.path.join(out_dir, 'sites.json'), sites)
