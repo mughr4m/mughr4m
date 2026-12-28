@@ -9,6 +9,8 @@ import base64
 import json
 import os
 import re
+import socket
+import ssl
 import sys
 import time
 import urllib.error
@@ -115,18 +117,27 @@ def live(url, attempts=2):
     """
     if not re.match(r'https?://', url, re.IGNORECASE):
         url = 'https://' + url
+    why = ''
     for attempt in range(attempts):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; profile-dashboard)'})
             with urllib.request.urlopen(req, timeout=15) as resp:
-                return resp.status < 400
+                if resp.status < 400:
+                    return True
+                why = 'HTTP {}'.format(resp.status)
         except urllib.error.HTTPError as e:
             if e.code in (401, 403, 429):
                 return True
-        except (OSError, ValueError):  # refused, timed out, unresolvable, bad certificate or not a web address
-            pass
+            why = 'HTTP {}'.format(e.code)
+        except (OSError, ValueError) as e:  # refused, timed out, unresolvable, bad certificate or not a web address
+            cause = getattr(e, 'reason', e)  # class names only: the message can hold the address
+            why = ('the name does not resolve' if isinstance(cause, socket.gaierror) else
+                   'timed out' if isinstance(cause, TimeoutError) else
+                   'certificate problem' if isinstance(cause, ssl.SSLError) else
+                   'connection refused' if isinstance(cause, ConnectionRefusedError) else type(cause).__name__)
         if attempt + 1 < attempts:
             time.sleep(3)
+    print('  a website did not answer: {}'.format(why), flush=True)
     return False
 
 
