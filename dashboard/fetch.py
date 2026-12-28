@@ -106,6 +106,29 @@ def _optional(call, what):
         return None
 
 
+def live(url, attempts=2):
+    """Whether a website answers. Sent without the token; the address is never printed (it can name a private repository).
+
+    A site that answers but turns automated visitors away (401, 403, 429) is up; a missing page, a server error,
+    a timeout or a name that no longer resolves is not. A second attempt keeps one slow answer from showing Offline.
+    """
+    if not re.match(r'https?://', url, re.IGNORECASE):
+        url = 'https://' + url
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; profile-dashboard)'})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return resp.status < 400
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429):
+                return True
+        except (OSError, ValueError):  # refused, timed out, unresolvable, bad certificate or not a web address
+            pass
+        if attempt + 1 < attempts:
+            time.sleep(3)
+    return False
+
+
 def _dump(path, obj):
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(obj, f)
@@ -231,6 +254,19 @@ def collect(token, out_dir, files_cache):
         shipped[name] = any(found)
     _dump(os.path.join(out_dir, 'tests.json'), tests)
     _dump(os.path.join(out_dir, 'shipped.json'), shipped)
+
+    # Websites: a repository with a homepage address, or else a GitHub Pages site, and whether that site answers now
+    sites = {}
+    for r in repos:
+        if r['name'] not in mine:
+            continue
+        url = (r.get('homepage') or '').strip()
+        if not url and r.get('has_pages'):
+            url = (_optional(lambda: gh.rest('/repos/{}/pages'.format(r['full_name'])), 'Pages') or {}).get('html_url')
+        if url:
+            sites[r['name']] = live(url)
+    _dump(os.path.join(out_dir, 'sites.json'), sites)
+    print('{} websites, {} live'.format(len(sites), sum(sites.values())), flush=True)
     print('{} commits, {} API calls'.format(len(commits), gh.calls), flush=True)
 
 

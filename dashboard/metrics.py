@@ -7,6 +7,7 @@ Inputs (a data directory written by fetch.py; never committed, because it holds 
   languages.json                bytes of code per language, per repository with authored commits (GitHub's language stats)
   runs_<repo>.json, iss_<repo>.json, tests.json   Actions runs, issues/PRs and test-file counts per owned repository
   shipped.json                  whether each owned repository has a release or a deployment
+  sites.json                    whether the website of each repository that has one answers
 """
 import json
 import os
@@ -19,7 +20,8 @@ EXCLUDE = re.compile(r'(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetr
                      r'|(^|/)meta/\d+_snapshot\.json$|\.min\.(js|css)$|\.map$|\.txt$', re.IGNORECASE)
 AUTOMATED_RUN = ('Graph Update', 'pip in', 'npm in', 'github_actions in', 'Dependabot')
 TYPES = ['Feature', 'Fix', 'Refactor', 'Test', 'Docs', 'Maintenance']
-# A repository's status is worked out on every run, from whether it has shipped and how recently it was committed to.
+# A repository's status is worked out on every run: a website is Live or Offline, and any other repository goes by
+# whether it has shipped and how recently it was committed to.
 # Archived repositories are left out by fetch.py.
 LIVE_DAYS, ACTIVE_DAYS, IDLE_DAYS = 90, 30, 180
 _PREFIX = {'feat': 'Feature', 'feature': 'Feature', 'fix': 'Fix', 'bugfix': 'Fix', 'hotfix': 'Fix', 'refactor': 'Refactor',
@@ -74,12 +76,15 @@ def _months(first, last):
     return out
 
 
-def status(shipped, quiet_days):
+def status(shipped, quiet_days, site=None):
     """Status of a repository last committed to `quiet_days` ago. `shipped`: it has a release, a deployment or a site.
 
+    Website:      Live while it answers, Offline when it does not (`site`; None for a repository without one).
     Shipped:      Production while it is still worked on, Stable once it has been quiet for LIVE_DAYS.
     Not shipped:  Active, then Idle after ACTIVE_DAYS without a commit, then On Hold after IDLE_DAYS.
     """
+    if site is not None:
+        return 'Live' if site else 'Offline'
     if shipped:
         return 'Production' if quiet_days <= LIVE_DAYS else 'Stable'
     return 'Active' if quiet_days <= ACTIVE_DAYS else 'Idle' if quiet_days <= IDLE_DAYS else 'On Hold'
@@ -157,6 +162,7 @@ def build(data_dir, now=None):
     # ---- repositories with authored commits, public and private
     tests = _load(os.path.join(data_dir, 'tests.json'), {}) or {}
     shipped = _load(os.path.join(data_dir, 'shipped.json'), {}) or {}
+    sites = _load(os.path.join(data_dir, 'sites.json'), {}) or {}
     m['repo_table'], m['ci_runs'], m['prs'] = [], [], []
     durations = []
     concl = Counter()
@@ -169,7 +175,7 @@ def build(data_dir, now=None):
                  private=bool(meta.get('private')), language=meta.get('language'),
                  test_files=tests.get(name))
         live = shipped.get(name) or bool(meta.get('homepage')) or bool(meta.get('has_pages'))
-        r['status'] = status(live, (now - r['last']).days)
+        r['status'] = status(live, (now - r['last']).days, sites.get(name))
         read = _load(os.path.join(data_dir, 'runs_{}.json'.format(r['name'])))  # None when it could not be read
         ci_repos += read is not None
         runs = [x for x in (read or {}).get('workflow_runs', [])

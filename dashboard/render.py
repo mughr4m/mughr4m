@@ -44,7 +44,7 @@ THEMES = {
 }
 T, LANG, TYPE = THEMES['dark'], THEMES['dark']['lang'], THEMES['dark']['types']
 TYPE_LABEL = {'Docs': 'Documentation'}
-STATUS_TONE = {'Active': 'green', 'Production': 'blue', 'On Hold': 'purple'}  # Stable and Idle are neutral
+STATUS_TONE = {'Active': 'green', 'Live': 'green', 'Offline': 'red', 'Production': 'blue', 'On Hold': 'purple'}  # Stable and Idle are neutral
 MAX_REPO_ROWS = 10  # the ten repositories with the most recent commits
 LANG_LABEL = {'Jupyter Notebook': 'Jupyter', 'Visual Basic .NET': 'VB.NET', 'Vim Script': 'Vim'}  # GitHub names too long to fit
 
