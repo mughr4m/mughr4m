@@ -129,24 +129,6 @@ def live(url, attempts=2):
             if e.code in (401, 403, 429):
                 return True
             why = 'HTTP {}'.format(e.code)
-            if attempt == 0:  # TEMPORARY diagnostics, nothing that identifies the site
-                import urllib.parse as up
-                u = up.urlsplit(url)
-                body = e.read()
-                print('  diag: scheme={} has_path={} has_query={} www={} server={} type={} len={} title={} spa_root={}'.format(
-                    u.scheme, u.path not in ('', '/'), bool(u.query), u.netloc.startswith('www.'), e.headers.get('Server'),
-                    e.headers.get('Content-Type'), len(body), b'<title' in body.lower(),
-                    any(k in body for k in (b'id="root"', b'id="app"', b'id="__next"', b'id="svelte"', b'<script'))), flush=True)
-                for label, target, ua in (('browser-ua', url, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'),
-                                          ('root', '{}://{}/'.format(u.scheme, u.netloc), 'Mozilla/5.0 (compatible; profile-dashboard)'),
-                                          ('http-root', 'http://{}/'.format(u.netloc), 'Mozilla/5.0 (compatible; profile-dashboard)')):
-                    try:
-                        with urllib.request.urlopen(urllib.request.Request(target, headers={'User-Agent': ua, 'Accept': 'text/html,*/*'}), timeout=15) as r2:
-                            print('  diag: {} -> {}'.format(label, r2.status), flush=True)
-                    except urllib.error.HTTPError as e2:
-                        print('  diag: {} -> {}'.format(label, e2.code), flush=True)
-                    except Exception as e2:
-                        print('  diag: {} -> {}'.format(label, type(e2).__name__), flush=True)
         except (OSError, ValueError) as e:  # refused, timed out, unresolvable, bad certificate or not a web address
             cause = getattr(e, 'reason', e)  # class names only: the message can hold the address
             why = ('the name does not resolve' if isinstance(cause, socket.gaierror) else
