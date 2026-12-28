@@ -207,8 +207,8 @@ def collect(token, out_dir, files_cache):
     _dump(os.path.join(out_dir, 'languages.json'),
           {r['name']: gh.rest('/repos/{}/languages'.format(r['full_name'])) or {} for r in repos if r['name'] in mine})
 
-    # Actions runs, issues/PRs and test files for owned repositories with commits, public and private
-    tests = {}
+    # Actions runs, issues/PRs, test files and shipping signals for owned repositories with commits, public and private
+    tests, shipped = {}, {}
     for r in repos:
         if r['owner']['login'].lower() != login.lower() or r['name'] not in mine:
             continue
@@ -225,7 +225,12 @@ def collect(token, out_dir, files_cache):
             full, urllib.parse.quote(r.get('default_branch') or 'main'))) or {}, 'File tree')
         if tree is not None:
             tests[name] = sum(1 for t in tree.get('tree', []) if t.get('type') == 'blob' and TEST_PATH.search(t['path']))
+        # one item is enough: the status only needs to know whether a release or a deployment exists
+        found = [_optional(lambda: gh.rest('/repos/{}/{}?per_page=1'.format(full, kind)), kind.capitalize())
+                 for kind in ('releases', 'deployments')]
+        shipped[name] = any(found)
     _dump(os.path.join(out_dir, 'tests.json'), tests)
+    _dump(os.path.join(out_dir, 'shipped.json'), shipped)
     print('{} commits, {} API calls'.format(len(commits), gh.calls), flush=True)
 
 

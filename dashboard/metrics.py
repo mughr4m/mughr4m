@@ -6,6 +6,7 @@ Inputs (a data directory written by fetch.py; never committed, because it holds 
   repos.json                    repositories the token can see (REST)
   languages.json                bytes of code per language, per repository with authored commits (GitHub's language stats)
   runs_<repo>.json, iss_<repo>.json, tests.json   Actions runs, issues/PRs and test-file counts per owned repository
+  shipped.json                  whether each owned repository has a release or a deployment
 """
 import json
 import os
@@ -18,10 +19,9 @@ EXCLUDE = re.compile(r'(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetr
                      r'|(^|/)meta/\d+_snapshot\.json$|\.min\.(js|css)$|\.map$|\.txt$', re.IGNORECASE)
 AUTOMATED_RUN = ('Graph Update', 'pip in', 'npm in', 'github_actions in', 'Dependabot')
 TYPES = ['Feature', 'Fix', 'Refactor', 'Test', 'Docs', 'Maintenance']
-# A repository's status is the label set for it in statuses.json; without one it is Active (a commit in the last
-# 30 days) or Idle. Archived repositories are left out by fetch.py.
-STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'statuses.json')
-LABELS = ('Production', 'Stable', 'On Hold', 'Off Track', 'Deprecated')
+# A repository's status is worked out on every run, from whether it has shipped and how recently it was committed to.
+# Archived repositories are left out by fetch.py.
+LIVE_DAYS, ACTIVE_DAYS, IDLE_DAYS = 90, 30, 180
 _PREFIX = {'feat': 'Feature', 'feature': 'Feature', 'fix': 'Fix', 'bugfix': 'Fix', 'hotfix': 'Fix', 'refactor': 'Refactor',
            'perf': 'Refactor', 'style': 'Refactor', 'test': 'Test', 'tests': 'Test', 'docs': 'Docs', 'doc': 'Docs',
            'chore': 'Maintenance', 'ci': 'Maintenance', 'build': 'Maintenance', 'deps': 'Maintenance', 'release': 'Maintenance',
@@ -72,6 +72,17 @@ def _months(first, last):
         out.append((k // 12, k % 12 + 1))
         k += 1
     return out
+
+
+def status(shipped, quiet_days):
+    """Status of a repository last committed to `quiet_days` ago. `shipped`: it has a release, a deployment or a site.
+
+    Shipped:      Production while it is still worked on, Stable once it has been quiet for LIVE_DAYS.
+    Not shipped:  Active, then Idle after ACTIVE_DAYS without a commit, then On Hold after IDLE_DAYS.
+    """
+    if shipped:
+        return 'Production' if quiet_days <= LIVE_DAYS else 'Stable'
+    return 'Active' if quiet_days <= ACTIVE_DAYS else 'Idle' if quiet_days <= IDLE_DAYS else 'On Hold'
 
 
 def build(data_dir, now=None):
@@ -145,10 +156,7 @@ def build(data_dir, now=None):
 
     # ---- repositories with authored commits, public and private
     tests = _load(os.path.join(data_dir, 'tests.json'), {}) or {}
-    labels = _load(STATUS_FILE, {}) or {}
-    unknown = {k: v for k, v in labels.items() if v not in LABELS}
-    if unknown:  # a typo fails the run, which keeps the previous images, rather than showing a wrong status
-        raise ValueError('Unknown status in statuses.json: {} (use one of: {})'.format(unknown, ', '.join(LABELS)))
+    shipped = _load(os.path.join(data_dir, 'shipped.json'), {}) or {}
     m['repo_table'], m['ci_runs'], m['prs'] = [], [], []
     durations = []
     concl = Counter()
@@ -160,7 +168,8 @@ def build(data_dir, now=None):
                  added=sum(c['add'] for c in cs), first=min(c['dt'] for c in cs), last=max(c['dt'] for c in cs),
                  private=bool(meta.get('private')), language=meta.get('language'),
                  test_files=tests.get(name))
-        r['status'] = labels.get(name) or ('Active' if (now - r['last']).days <= 30 else 'Idle')
+        live = shipped.get(name) or bool(meta.get('homepage')) or bool(meta.get('has_pages'))
+        r['status'] = status(live, (now - r['last']).days)
         read = _load(os.path.join(data_dir, 'runs_{}.json'.format(r['name'])))  # None when it could not be read
         ci_repos += read is not None
         runs = [x for x in (read or {}).get('workflow_runs', [])
