@@ -428,11 +428,11 @@ def draw(m):
     upd = 'Updated {} {}'.format(stamp(now), m['tz_label'])
     s.dot_label(x + w - P, y + 28, upd, 11, T['muted'], T['green'])
     X = dict(name=x + P, status=x + 160, lang=x + 248,  # a 20px gap between the status tags and the language dots
-             commits=x + 376, d30=x + 434, added=x + 496, started=x + 578,
+             commits=x + 376, d30=x + 434, added=x + 496, issues=x + 578,
              prs=x + 618, tests=x + 666, ci=x + 690, last=x + w - P)
     for k, lab, anc in (('name', 'Repository', None), ('status', 'Status', None), ('lang', 'Language', None),
                         ('commits', 'Commits', 'end'), ('d30', '30 Days', 'end'), ('added', 'Lines', 'end'),
-                        ('started', 'Started', 'end'), ('prs', 'PRs', 'end'), ('tests', 'Tests', 'end'), ('ci', 'CI', None),
+                        ('issues', 'Issues', 'end'), ('prs', 'PRs', 'end'), ('tests', 'Tests', 'end'), ('ci', 'CI', None),
                         ('last', 'Last Commit', 'end')):
         s.tx(X[k], hy, lab, 11, T['muted'], anchor=anc)
     s.hline(x + P, x + w - P, hy + 9, T['line'])
@@ -457,8 +457,8 @@ def draw(m):
         s.tx(X['commits'], ry, ch.fmt_int(r_['commits']), 12, T['text'], 500, 'end')
         s.tx(X['d30'], ry, ch.fmt_int(r_['commits_30d']), 12, T['text'] if r_['commits_30d'] else T['muted'], anchor='end')
         s.tx(X['added'], ry, '+' + ch.fmt_compact(r_['added']), 12, T['green'], anchor='end')
-        s.tx(X['started'], ry, r_['first'].astimezone(now.tzinfo).strftime('%b %Y'), 12, T['text2'], anchor='end')  # first commit
-        for key, v in (('prs', r_['merged_prs']), ('tests', r_['test_files'])):  # None: not readable, shown as "-"
+        # None: not readable, shown as "-"
+        for key, v in (('issues', r_['issues']), ('prs', r_['merged_prs']), ('tests', r_['test_files'])):
             s.tx(X[key], ry, '-' if v is None else ch.fmt_int(v), 12, T['muted'] if v is None else T['text2'], anchor='end')
         if r_['ci']:  # the repository's latest finished workflow run
             ok = r_['ci'] == 'success'

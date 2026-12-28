@@ -177,6 +177,7 @@ def build(data_dir, now=None):
                 merged = x['pull_request'].get('merged_at')
                 m['prs'].append(dict(repo=r['name'], state=x['state'], merged=_time(merged) if merged else None))
         r['merged_prs'] = None if issues is None else sum(1 for p in m['prs'] if p['repo'] == name and p['merged'])
+        r['issues'] = None if issues is None else sum(1 for x in issues if 'pull_request' not in x)  # open and closed
         m['repo_table'].append(r)
     durations.sort()
     ci_by_day = defaultdict(Counter)  # finished runs per local day, for the 30-day strip
